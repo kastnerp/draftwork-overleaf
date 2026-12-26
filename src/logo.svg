@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="draftwork-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#256297" />
+      <stop offset="100%" stop-color="#133554" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="32" height="32" rx="7" fill="url(#draftwork-bg)" />
+  <rect x="0.4" y="0.4" width="31.2" height="31.2" rx="6.6" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="0.8" />
+  <rect x="11" y="5.5" width="14.5" height="18" rx="2.6" fill="#8fc6ef" fill-opacity="0.4" />
+  <rect x="6" y="7.8" width="15.5" height="18.7" rx="2.6" fill="#ffffff" />
+  <rect x="9" y="11.4" width="9.5" height="2" rx="1" fill="#18436b" fill-opacity="0.34" />
+  <rect x="9.2" y="16.3" width="16.6" height="3" rx="1.5" fill="#0d263d" fill-opacity="0.18" />
+  <rect x="9" y="15.6" width="16.8" height="3" rx="1.5" fill="#ff8b47" />
+  <rect x="9" y="21.1" width="7.5" height="2" rx="1" fill="#18436b" fill-opacity="0.34" />
+</svg>

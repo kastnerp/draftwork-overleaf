@@ -1,0 +1,193 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-pack:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+          cache: npm
+
+      - name: Read and verify version
+        id: meta
+        run: |
+          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")
+          MANIFEST_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('extension/manifest.json', 'utf8')).version")
+          if [ "$VERSION" != "$MANIFEST_VERSION" ]; then
+            echo "::error::package.json ($VERSION) and extension/manifest.json ($MANIFEST_VERSION) versions do not match."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run Playwright extension e2e tests
+        run: npm run e2e
+
+      - name: Package extension and AMO source archives
+        run: npm run pack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draftwork-overleaf-${{ steps.meta.outputs.version }}
+          path: |
+            dist/*.zip
+            extension/*
+
+  release:
+    name: GitHub Release
+    needs: test-and-pack
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.cut.outputs.released }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: draftwork-overleaf-${{ needs.test-and-pack.outputs.version }}
+          path: release
+
+      - name: Create GitHub Release when version is new
+        id: cut
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.test-and-pack.outputs.version }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping."
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          else
+            gh release create "$TAG" release/dist/*.zip \
+              --repo "$REPO" \
+              --target "$SHA" \
+              --title "$TAG" \
+              --generate-notes
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish-chrome:
+    name: Chrome Web Store
+    needs: [test-and-pack, release]
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: draftwork-overleaf-${{ needs.test-and-pack.outputs.version }}
+          path: release
+
+      - name: Check Chrome Web Store credentials
+        id: check
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID || vars.CWS_EXTENSION_ID }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_WIF_PROVIDER: ${{ vars.CWS_WIF_PROVIDER }}
+        run: |
+          if [ -z "$CWS_PUBLISHER_ID" ] || [ -z "$CWS_EXTENSION_ID" ] || { [ -z "$CWS_REFRESH_TOKEN" ] && [ -z "$CWS_WIF_PROVIDER" ]; }; then
+            echo "Chrome Web Store secrets not configured yet; skipping store upload." >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate via Google Cloud OIDC (if configured)
+        id: gcp_auth
+        if: steps.check.outputs.configured == 'true' && vars.CWS_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
+      - name: Upload and submit to Chrome Web Store (API v2)
+        if: steps.check.outputs.configured == 'true'
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID || vars.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: node scripts/publish-cws.mjs "release/dist/draftwork-overleaf-${{ needs.test-and-pack.outputs.version }}-extension.zip"
+
+  publish-firefox:
+    name: Firefox Add-ons (AMO)
+    needs: [test-and-pack, release]
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: draftwork-overleaf-${{ needs.test-and-pack.outputs.version }}
+          path: release
+
+      - name: Check Firefox AMO credentials
+        id: check
+        env:
+          AMO_API_KEY: ${{ secrets.AMO_API_KEY }}
+          AMO_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          if [ -z "$AMO_API_KEY" ] || [ -z "$AMO_API_SECRET" ]; then
+            echo "Firefox AMO secrets not configured yet; skipping store upload." >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Submit listed add-on + source archive to Firefox AMO
+        if: steps.check.outputs.configured == 'true'
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          npx --yes web-ext@10 sign \
+            --channel=listed \
+            --source-dir="release/extension" \
+            --upload-source-code="release/dist/draftwork-overleaf-${{ needs.test-and-pack.outputs.version }}-source.zip" \
+            --amo-metadata="amo-metadata.json" \
+            --approval-timeout=0

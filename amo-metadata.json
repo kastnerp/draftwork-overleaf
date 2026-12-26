@@ -1,0 +1,5 @@
+{
+  "version": {
+    "approval_notes": "Build environment: Node.js 22.18 or later. Steps to reproduce extension/main.js from the attached source archive: (1) unzip source archive, (2) run `npm ci`, (3) run `npm run build` (runs `tsc` typecheck and bundles `src/main.ts` into `extension/main.js` via esbuild, inlining `src/*.css` and `src/logo.svg` as text). The content script runs at document_start in world MAIN on https://*.overleaf.com/project/* solely to listen for Overleaf's UNSTABLE_editor:extensions CustomEvent and register a CodeMirror 6 ViewPlugin. Makes zero network requests."
+  }
+}

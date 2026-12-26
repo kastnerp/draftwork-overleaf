@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Draftwork for Overleaf",
+  "version": "0.4.25",
+  "description": "Outline LaTeX sections, compare sentence versions, and refine prose inside Overleaf.",
+  "homepage_url": "https://github.com/kastnerp/draftwork-overleaf",
+  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
+  "minimum_chrome_version": "123",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "draftwork-overleaf@kastnerp.github.io",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.overleaf.com/project/*"],
+      "js": ["main.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

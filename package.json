@@ -1,0 +1,22 @@
+{
+  "name": "draftwork-overleaf",
+  "private": true,
+  "version": "0.4.25",
+  "type": "module",
+  "scripts": {
+    "build": "tsc && esbuild src/main.ts --bundle --target=es2022 --loader:.css=text --loader:.svg=text --outfile=extension/main.js",
+    "test": "node --test test/*.test.ts",
+    "e2e": "npm run build && playwright test",
+    "pack": "npm run build && mkdir -p dist && rm -f dist/*.zip && (cd extension && zip -q -r -X ../dist/draftwork-overleaf-$npm_package_version-extension.zip manifest.json main.js icon16.png icon32.png icon48.png icon128.png) && zip -q -r -X dist/draftwork-overleaf-$npm_package_version-source.zip package.json package-lock.json tsconfig.json playwright.config.ts README.md PRIVACY.md src test extension/manifest.json extension/icon16.png extension/icon32.png extension/icon48.png extension/icon128.png -x '*/.DS_Store'"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.10.1",
+    "@codemirror/language": "^6.12.1",
+    "@codemirror/state": "^6.5.4",
+    "@codemirror/view": "^6.38.6",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
